@@ -22,6 +22,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("Options:");
             println!("  -h, --help     Print usage");
             println!("  -n, --dry-run  Log power events without running scripts or shutting down");
+            println!("  -V, --version  Print version");
+            return Ok(());
+        }
+        if arg == "--version" || arg == "-V" {
+            let version = env!("CARGO_PKG_VERSION");
+            println!("silod {version}");
             return Ok(());
         }
         if arg == "--dry-run" || arg == "-n" {
