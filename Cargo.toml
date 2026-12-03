@@ -10,7 +10,7 @@ syslog         = { version = "7.0",  default-features = false }
 serde          = { version = "1",    default-features = false, features = ["derive"] }
 toml           = { version = "0.8",  default-features = false, features = ["parse"] }
 simple_logger  = { version = "5",    default-features = false }
-netlink-sys    = "0.8"
+netlink-sys    = "0.9"
 kobject-uevent = "0.2"
 log            = "0.4"
 
