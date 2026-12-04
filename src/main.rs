@@ -15,7 +15,25 @@ use supply::{Supply, Event};
 const CONFIG_PATH: &str = "/etc/silod/silo.toml";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let dry_run = std::env::args().any(|arg| arg == "--dry-run" || arg == "-n");
+    let mut dry_run = false;
+    for arg in std::env::args_os().skip(1) {
+        if arg == "--help" || arg == "-h" {
+            println!("Usage: silod [OPTIONS]\n");
+            println!("Options:");
+            println!("  -h, --help     Print usage");
+            println!("  -n, --dry-run  Log power events without running scripts or shutting down");
+            println!("  -V, --version  Print version");
+            return Ok(());
+        }
+        if arg == "--version" || arg == "-V" {
+            let version = env!("CARGO_PKG_VERSION");
+            println!("silod {version}");
+            return Ok(());
+        }
+        if arg == "--dry-run" || arg == "-n" {
+            dry_run = true;
+        }
+    }
 
     /* If run in a tty, print to the terminal. Otherwise, log to syslog. */
     if io::stdout().is_terminal() {
