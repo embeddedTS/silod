@@ -15,9 +15,8 @@ impl UeventListener {
         Ok(Self { socket })
     }
 
-    /// Block until the next uevent; return true if it's a `change`
-    /// for our power-supply device.
-    pub fn wait_event(&mut self, sysname: &str) -> io::Result<Option<UEvent>> {
+    /// Block until a change notification arrives for our power supply.
+    pub fn wait_event(&mut self, sysname: &str) -> io::Result<()> {
         loop {
             let (buf, _) = self.socket.recv_from_full()?;
             let evt = UEvent::from_netlink_packet(&buf).map_err(io::Error::other)?;
@@ -26,7 +25,7 @@ impl UeventListener {
             if evt.action == ActionType::Change
                 && evt.env.get("POWER_SUPPLY_NAME").map(|s| s == sysname).unwrap_or(false)
             {
-                return Ok(Some(evt));
+                return Ok(());
             }
         }
     }
