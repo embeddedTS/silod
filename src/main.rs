@@ -6,8 +6,7 @@ mod uevent;
 use std::io::{self, IsTerminal};
 use log::LevelFilter;
 use simple_logger::SimpleLogger;
-use syslog::{Facility, Formatter3164};
-use std::os::unix::process::CommandExt;
+use syslog::Facility;
 use std::process::{exit, Command};
 
 use supply::{Supply, Event};
@@ -41,12 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_level(LevelFilter::Info)
             .init()?;
     } else {
-        syslog::unix(Formatter3164 {
-            facility: Facility::LOG_DAEMON,
-            hostname: None,
-            process: "silod".into(),
-            pid: 0,
-        })?;
+        syslog::init_unix(Facility::LOG_DAEMON, LevelFilter::Info)?;
     }
 
     let cfg = match config::Config::load(CONFIG_PATH) {
@@ -69,6 +63,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     };
+    let driver = std::fs::read_link("/sys/class/power_supply/silo/device/driver")?;
+    let (action, flag) = if driver.file_name() == Some(std::ffi::OsStr::new("ts-supervisor-silo")) {
+        ("reboot", "-r")
+    } else {
+        ("poweroff", "-P")
+    };
     supply.apply_config(&cfg)?;
 
     loop {
@@ -77,19 +77,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             e @ Event::Critical => {
                 if dry_run {
-                    log::warn!("(dry-run) critical event would have triggered shutdown and script");
+                    log::warn!("(dry-run) would {action} with shutdown {flag} now");
                     continue;
                 }
 
                 scripts::run(e)?;
-                log::warn!("critical event processed — shutting down");
-
-                // exec returns only on error
-                let err = Command::new("shutdown")
-                    .args(["-P", "now"])
-                    .exec();
-
-                log::error!("failed to exec shutdown: {err}");
+                log::warn!("critical event processed — requesting {action}: shutdown {flag} now");
+                match Command::new("shutdown").args([flag, "now"]).status() {
+                    Ok(status) if status.success() => return Ok(()),
+                    Ok(status) => log::error!("failed to {action}: shutdown exited with {status}"),
+                    Err(err) => log::error!("failed to {action}: could not run shutdown: {err}"),
+                }
                 exit(1);
             }
 
