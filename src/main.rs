@@ -1,4 +1,5 @@
 mod config;
+mod device_quirks;
 mod supply;
 mod scripts;
 mod uevent;
@@ -63,12 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     };
-    let driver = std::fs::read_link("/sys/class/power_supply/silo/device/driver")?;
-    let (action, flag) = if driver.file_name() == Some(std::ffi::OsStr::new("ts-supervisor-silo")) {
-        ("reboot", "-r")
-    } else {
-        ("poweroff", "-P")
-    };
+    let (action, flag) = device_quirks::CriticalAction::detect()?.shutdown_args();
     supply.apply_config(&cfg)?;
 
     loop {
