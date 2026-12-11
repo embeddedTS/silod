@@ -67,9 +67,8 @@ impl Supply {
         self.initial_sample = false;
         // Queued notifications may predate startup or a slow hook.
         let snapshot = fs::read_to_string(self.base_path.join("uevent"))?;
-        let ret = evaluate_event(&snapshot, self.critical_pct, self.current_event)?;
+        let ret = next_event(&snapshot, self.critical_pct, &mut self.current_event)?;
         if ret != Event::NoChange {
-            self.current_event = ret;
             log::info!(
                 "New event: {}",
                 self.current_event
@@ -177,6 +176,19 @@ impl Supply {
 
 }
 
+fn next_event(snapshot: &str, threshold: Option<u32>, previous: &mut Event) -> io::Result<Event> {
+    if snapshot.lines().any(|line| line == "POWER_SUPPLY_CHARGE_BEHAVIOUR=inhibit-charge") {
+        *previous = Event::InitialCharge;
+        return Ok(Event::NoChange);
+    }
+
+    let event = evaluate_event(snapshot, threshold, *previous)?;
+    if event != Event::NoChange {
+        *previous = event;
+    }
+    Ok(event)
+}
+
 fn evaluate_event(snapshot: &str, configured: Option<u32>, previous: Event) -> io::Result<Event> {
     let property = |key: &str| {
         snapshot.lines().find_map(|line| {
@@ -222,6 +234,17 @@ mod tests {
 
     const OFFLINE: &str = "POWER_SUPPLY_ONLINE=0\nPOWER_SUPPLY_STATUS=Unknown\nPOWER_SUPPLY_CAPACITY=50\n";
     const ONLINE: &str = "POWER_SUPPLY_ONLINE=1\nPOWER_SUPPLY_STATUS=Unknown\nPOWER_SUPPLY_CAPACITY=5\n";
+
+    #[test]
+    fn disabling_suppresses_events_until_reenabled() {
+        let mut previous = Event::PowerFail;
+        for sample in [OFFLINE, ONLINE] {
+            let disabled = format!("{sample}POWER_SUPPLY_CHARGE_BEHAVIOUR=inhibit-charge\n");
+            assert_eq!(next_event(&disabled, Some(60), &mut previous).unwrap(), Event::NoChange);
+        }
+        assert_eq!(next_event(ONLINE, Some(60), &mut previous).unwrap(), Event::NoChange);
+        assert_eq!(next_event(OFFLINE, Some(60), &mut previous).unwrap(), Event::Critical);
+    }
 
     #[test]
     fn configured_threshold_takes_precedence() {
