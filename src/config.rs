@@ -4,7 +4,7 @@ use serde::Deserialize;
 #[derive(Debug, Copy, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    pub critical_pct: u32,
+    pub critical_pct: Option<u32>,
     pub startup_charge_current_ma: Option<u32>,
     pub startup_charge_current_pct: Option<u32>,
     pub min_power_on_pct: Option<u32>,

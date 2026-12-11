@@ -12,7 +12,7 @@ Features:
   * `critical`
 * Applies configuration to the driver on startup (`charge_behaviour`, capacity thresholds, current limits…).
 * Logs to **stdout** when run interactively, or to **syslog** (`LOG_DAEMON`) when run as a background service.
-* Re‑execs `shutdown -p now` automatically once a *critical* capacity threshold is crossed.
+* Runs `shutdown -r now` for the `ts-supervisor-silo` driver and `shutdown -P now` for other drivers when capacity falls below the critical threshold during a power failure.
 
 ## Install
 
@@ -47,14 +47,14 @@ systemctl start silod.service
 | **Fully charged**  | Online **and** capacity == 100 % | `fully-charged` |
 | **Power‑fail**     | Input lost while current capacity ≥ threshold | `power-fail` |
 | **Power‑restored** | Input restored | `power-restored` |
-| **Critical**       | `capacity < critical_pct` | `critical` |
+| **Critical**       | Offline and `capacity < critical_pct` | `critical` |
 
 ### Configuration file
 
 `/etc/silod/silo.toml`
 
 ```toml
-# Mandatory: percent below which the system shuts down
+# Optional if the board provides a critical threshold
 critical_pct = 60
 
 # Optional: enable or inhibit charging (maps to charge_behaviour)
@@ -67,7 +67,13 @@ min_power_on_pct = 80
 startup_charge_current_ma = 500
 ```
 
-All values are written to `/sys/class/power_supply/tssilo/…` and logged back for verification.
+If set, `critical_pct` (0–100) controls shutdown and is written to
+`capacity_alert_min` when available. Otherwise silod uses the board's threshold.
+Startup fails if neither supplies a threshold. Silod checks the current supply
+state at startup and wakes on kernel change notifications thereafter.
+
+Set `enable_charging = false` to write `inhibit-charge`, or `true` to write
+`auto`. Omit the setting to leave the current charging policy in effect.
 
 ### Scripts
 
