@@ -1,5 +1,5 @@
-###### Required ######
-## If the supercaps fall to this percentage, we shut down
+## When offline, shut down below this percentage. Omit to use the hardware
+## threshold on boards that provide one.
 critical_pct = 80
 
 ###### Optional ######
@@ -17,9 +17,8 @@ critical_pct = 80
 ## This is typically 0 by default.
 #min_power_on_pct = 0
 
-## If specified, this will enable or disable charging on startup.
-## This value is persistent.
-## This is typically 0 by default
+## true enables automatic charging; false inhibits charging.
+## Omit to keep the current setting.
 #enable_charging = true
 
 ##### Recommended, highest protection ######

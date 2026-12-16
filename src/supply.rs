@@ -79,7 +79,15 @@ impl Supply {
         self.initial_sample = false;
         // Queued notifications may predate startup or a slow hook.
         let snapshot = fs::read_to_string(self.base_path.join("uevent"))?;
-        Self::evaluate_event(&snapshot, self.critical_pct, self.current_event)
+        Self::next_event(&snapshot, self.critical_pct, &mut self.current_event)
+    }
+
+    fn next_event(snapshot: &str, configured: Option<u32>, previous: &mut Event) -> io::Result<Event> {
+        if snapshot.lines().any(|line| line == "POWER_SUPPLY_CHARGE_BEHAVIOUR=inhibit-charge") {
+            *previous = Event::InitialCharge;
+            return Ok(Event::NoChange);
+        }
+        Self::evaluate_event(snapshot, configured, *previous)
     }
 
     fn evaluate_event(snapshot: &str, configured: Option<u32>, previous: Event) -> io::Result<Event> {
@@ -148,13 +156,10 @@ impl Supply {
     }
 
     pub fn apply_config(&self, cfg: &Config) -> io::Result<()> {
-        if let Some(enable_charging) = cfg.enable_charging {
-            let key = "charge_behaviour";
-            let value = if enable_charging { "auto" }
-                        else { "inhibit-charging" };
-            
-            let res = self.sysfs_write_str(key, value);
-            self.log_attr_result_str(key, value, res);
+        if let Some(enabled) = cfg.enable_charging {
+            let value = if enabled { "auto" } else { "inhibit-charge" };
+            fs::write(self.base_path.join("charge_behaviour"), value)?;
+            log::info!("charge_behaviour set to {value}");
         }
 
         if let Some(min_power_on_pct) = cfg.min_power_on_pct {
@@ -198,20 +203,6 @@ impl Supply {
         }
     }
 
-    fn log_attr_result_str(&self, key: &str, requested: &str, res: io::Result<String>) {
-        match res {
-            Ok(actual) if actual == requested => {
-                log::info!("{key} set to {actual}");
-            }
-            Ok(actual) => {
-                log::warn!("requested {key}={requested}, but driver reports {actual}");
-            }
-            Err(e) => {
-                log::warn!("failed to set/read {key}: {e}");
-            }
-        }
-    }
-
     fn log_attr_result(&self, key: &str, requested: u32, res: io::Result<u32>) {
         match res {
             Ok(actual) if actual == requested => {
@@ -234,24 +225,10 @@ impl Supply {
         Ok(value)
     }
 
-    fn sysfs_read_str(&self, attr: &str) -> io::Result<String> {
-        let path = self.base_path.join(attr);
-        let content = fs::read_to_string(&path)?;
-        Ok(content.trim().to_string())
-    }
-
     fn sysfs_write_u32(&self, attr: &str, requested: u32) -> io::Result<u32> {
         let path = self.base_path.join(attr);
         fs::write(&path, format!("{requested}\n"))?;
         self.sysfs_read_u32(attr)
-    }
-
-    fn sysfs_write_str(&self, attr: &str, requested: &str) -> io::Result<String> {
-        let path = self.base_path.join(attr);
-        fs::write(&path, format!("{requested}\n"))?;
-
-        let actual = self.sysfs_read_str(attr)?;
-        Ok(actual)
     }
 }
 
@@ -261,6 +238,17 @@ mod tests {
 
     const OFFLINE: &str = "POWER_SUPPLY_ONLINE=0\nPOWER_SUPPLY_STATUS=Unknown\nPOWER_SUPPLY_CAPACITY=50\n";
     const ONLINE: &str = "POWER_SUPPLY_ONLINE=1\nPOWER_SUPPLY_STATUS=Unknown\nPOWER_SUPPLY_CAPACITY=5\n";
+
+    #[test]
+    fn disabling_suppresses_events_until_reenabled() {
+        let mut previous = Event::PowerFail;
+        for sample in [OFFLINE, ONLINE] {
+            let disabled = format!("{sample}POWER_SUPPLY_CHARGE_BEHAVIOUR=inhibit-charge\n");
+            assert_eq!(Supply::next_event(&disabled, Some(60), &mut previous).unwrap(), Event::NoChange);
+        }
+        assert_eq!(Supply::next_event(ONLINE, Some(60), &mut previous).unwrap(), Event::NoChange);
+        assert_eq!(Supply::next_event(OFFLINE, Some(60), &mut previous).unwrap(), Event::Critical);
+    }
 
     #[test]
     fn configured_threshold_takes_precedence() {
