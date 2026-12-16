@@ -32,7 +32,7 @@ impl fmt::Display for Event {
 
 pub struct Supply {
     driver_name: String,
-    base_path: PathBuf,
+    pub(crate) base_path: PathBuf,
     uevent: UeventListener,
     current_event: Event,
     critical_pct: Option<u32>,

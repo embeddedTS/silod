@@ -12,7 +12,7 @@ Features:
   * `critical`
 * Applies configuration to the driver on startup (`charge_behaviour`, capacity thresholds, current limits…).
 * Logs to **stdout** when run interactively, or to **syslog** (`LOG_DAEMON`) when run as a background service.
-* Re‑execs `shutdown -p now` automatically once a *critical* capacity threshold is crossed.
+* Runs `shutdown -r now` for the `ts-supervisor-silo` driver and `shutdown -P now` for other drivers when capacity falls below the critical threshold during a power failure.
 
 ## Install
 

@@ -1,4 +1,5 @@
 mod config;
+mod device_quirks;
 mod supply;
 mod scripts;
 mod uevent;
@@ -64,6 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     };
+    let (action, flag) = device_quirks::shutdown_action(&supply.base_path)?;
     supply.apply_config(&cfg)?;
 
     loop {
@@ -72,16 +74,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             e @ Event::Critical => {
                 if dry_run {
-                    log::warn!("(dry-run) critical event would have triggered shutdown and script");
+                    log::warn!("(dry-run) would {action} with shutdown {flag} now");
                     continue;
                 }
 
                 scripts::run(e)?;
-                log::warn!("critical event processed — shutting down");
+                log::warn!("critical event processed — requesting {action}: shutdown {flag} now");
 
                 // exec returns only on error
                 let err = Command::new("shutdown")
-                    .args(["-P", "now"])
+                    .args([flag, "now"])
                     .exec();
 
                 log::error!("failed to exec shutdown: {err}");
