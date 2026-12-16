@@ -6,7 +6,7 @@ mod uevent;
 use std::io::{self, IsTerminal};
 use log::LevelFilter;
 use simple_logger::SimpleLogger;
-use syslog::{Facility, Formatter3164};
+use syslog::Facility;
 use std::os::unix::process::CommandExt;
 use std::process::{exit, Command};
 
@@ -41,12 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_level(LevelFilter::Info)
             .init()?;
     } else {
-        syslog::unix(Formatter3164 {
-            facility: Facility::LOG_DAEMON,
-            hostname: None,
-            process: "silod".into(),
-            pid: 0,
-        })?;
+        syslog::init_unix(Facility::LOG_DAEMON, LevelFilter::Info)?;
     }
 
     let cfg = match config::Config::load(CONFIG_PATH) {
