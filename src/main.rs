@@ -1,4 +1,5 @@
 mod config;
+mod device_quirks;
 mod supply;
 mod scripts;
 mod uevent;
@@ -6,7 +7,7 @@ mod uevent;
 use std::io::{self, IsTerminal};
 use log::LevelFilter;
 use simple_logger::SimpleLogger;
-use syslog::{Facility, Formatter3164};
+use syslog::Facility;
 use std::os::unix::process::CommandExt;
 use std::process::{exit, Command};
 
@@ -41,12 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_level(LevelFilter::Info)
             .init()?;
     } else {
-        syslog::unix(Formatter3164 {
-            facility: Facility::LOG_DAEMON,
-            hostname: None,
-            process: "silod".into(),
-            pid: 0,
-        })?;
+        syslog::init_unix(Facility::LOG_DAEMON, LevelFilter::Info)?;
     }
 
     let cfg = match config::Config::load(CONFIG_PATH) {
@@ -57,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    let mut supply = match Supply::new() {
+    let mut supply = match Supply::new(cfg.critical_pct) {
         Ok(s) => s,
         Err(e) => {
             if e.kind() == io::ErrorKind::NotFound {
@@ -69,6 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     };
+    let (action, flag) = device_quirks::shutdown_action(&supply.base_path)?;
     supply.apply_config(&cfg)?;
 
     loop {
@@ -77,16 +74,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             e @ Event::Critical => {
                 if dry_run {
-                    log::warn!("(dry-run) critical event would have triggered shutdown and script");
+                    log::warn!("(dry-run) would {action} with shutdown {flag} now");
                     continue;
                 }
 
                 scripts::run(e)?;
-                log::warn!("critical event processed — shutting down");
+                log::warn!("critical event processed — requesting {action}: shutdown {flag} now");
 
                 // exec returns only on error
                 let err = Command::new("shutdown")
-                    .args(["-P", "now"])
+                    .args([flag, "now"])
                     .exec();
 
                 log::error!("failed to exec shutdown: {err}");
